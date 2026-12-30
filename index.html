@@ -264,7 +264,8 @@ async function boot(){
    const old=read('fp_data',[]).filter(s=>!['s1','s2','s3'].includes(s.id)).map(({lat,lon,...s})=>({...s,location:place(s.location,s.nsw!=='no')}));
    if(await save(old))localStorage.setItem('fp_moved','1');
   }
-  if(!data.length&&gh)await save(await published());
+  if(!data.length&&gh&&!read('fp_seeded'))await save(await published());
+  if(data.length)localStorage.setItem('fp_seeded','1');
   navigator.storage?.persist?.();
  }catch{toast('This browser is blocking storage, so photos cannot be saved here.')}
  render();
@@ -444,8 +445,10 @@ function openForm(s){
 }
 $('add').onclick=()=>openForm();
 $('dlg').onclose=()=>{clearTimeout(timer);clearForm()};
+let saving=false;
 $('form').onsubmit=async e=>{
  e.preventDefault();
+ if(saving)return;
  if(!photo)return toast('Add a photo before saving.');
  const s={...editing,id:editing?.id||Date.now().toString(36),img:photo};
  'species location camera focal shutter aperture iso date notes'.split(' ').forEach(i=>s[i]=$(i).value.trim());
@@ -455,7 +458,8 @@ $('form').onsubmit=async e=>{
  s.cover=formCover;
  const wasOpen=editing?key(s):'';
  const next=(editing?data.map(x=>x.id===s.id?s:x):[...data,s]).map(x=>s.cover&&x.id!==s.id&&x.cover&&key(x)===key(s)?{...x,cover:''}:x);
- if(await save(next)){$('dlg').close();feathers();open=wasOpen;render()}
+ saving=true;const saved=await save(next);saving=false;
+ if(saved){$('dlg').close();feathers();open=wasOpen;render()}
 };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 
