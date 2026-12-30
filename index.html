@@ -612,7 +612,7 @@ async function publish(){
  const items=siteData(),files=new Set(items.map(x=>x.s.file));
  const gone=[...have.keys()].filter(p=>p.startsWith('photos/')&&!files.has(p));
  // Ask twice before taking photos off the website
- if(gone.length&&sure!==gone.join()){sure=gone.join();return toast(`This removes ${gone.length} photo(s) from your website. Click Publish again to confirm.`)}
+ if(gone.some(p=>!removed.has(p))&&sure!==gone.join()){sure=gone.join();return toast(`This removes ${gone.length} photo(s) from your website. Click Publish again to confirm.`)}
  const tree=gone.map(path=>({path,mode:'100644',type:'blob',sha:null}));
  let n=0;
  for(const{s,blob}of items)if(blob&&!have.has(s.file)){
@@ -626,7 +626,26 @@ async function publish(){
  sure='';toast(`Published ${n} new photo(s). Your site updates in a few minutes.`);
 }
 if(hosted)$('pubBtn').hidden=true;
-$('pubBtn').onclick=async()=>{const b=$('pubBtn');b.disabled=true;try{await publish()}catch(e){toast('Could not publish: '+e.message)}b.disabled=false};
+// Publish on its own, 10 seconds after the last change
+const removed=new Set();let due,busy=false;
+async function runPublish(){
+ clearTimeout(due);
+ if(busy){due=setTimeout(runPublish,5000);return}
+ due=0;busy=true;$('pubBtn').disabled=true;
+ try{await publish()}catch(e){toast('Could not publish: '+e.message+'. Click Publish to try again.')}
+ busy=false;$('pubBtn').disabled=false;
+}
+$('pubBtn').onclick=runPublish;
+const saveOnly=save;
+save=async next=>{
+ const before=siteData().map(x=>x.s.file),changed=before.length||next.some(s=>s.img.startsWith('data:'));
+ if(!await saveOnly(next))return false;
+ const now=new Set(siteData().map(x=>x.s.file));
+ before.filter(f=>!now.has(f)).forEach(f=>removed.add(f));
+ if(changed&&!hosted&&cfg.ghToken&&repoName()){clearTimeout(due);due=setTimeout(runPublish,10000);setTimeout(()=>toast('Saved. Publishing shortly…'),500)}
+ return true;
+};
+addEventListener('beforeunload',e=>{if(due||busy)e.preventDefault()});
 hosted?bootCloud():boot();
 </script>
 </body>
