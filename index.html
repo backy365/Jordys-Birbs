@@ -144,6 +144,7 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 @keyframes fall{to{translate:60px 105vh;rotate:540deg}}
 @media(prefers-reduced-motion:reduce){.flyer,.fall{display:none}}
 .visitor #add,.visitor .minor,.visitor [data-edit],.visitor [data-cover],.visitor [data-del],.visitor [data-more]{display:none!important}
+.secret{-webkit-text-security:disc}
 </style>
 </head>
 <body>
@@ -153,7 +154,7 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 <header>
 <h1 id="brand"></h1>
 <nav><a id="insta" target="_blank" rel="noopener" hidden>Instagram</a></nav>
-<input id="q" type="search" placeholder="Search birds or places" aria-label="Search">
+<input id="q" name="bird-search" autocomplete="off" type="search" placeholder="Search birds or places" aria-label="Search">
 <button id="add">+ Add New</button>
 </header>
 <div class="bar2"><select id="sort" aria-label="Sort"><option value="az">A to Z</option><option value="za">Z to A</option><option value="new">Newest first</option><option value="old">Oldest first</option></select></div>
@@ -201,10 +202,10 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 
 <dialog id="sdlg">
 <h2>Settings</h2>
-<label>eBird API 2.0 key (optional)<input id="ebird" type="password"></label>
+<label>eBird API 2.0 key (optional)<input id="ebird" type="text" class="secret" autocomplete="off" spellcheck="false"></label>
 <label>eBird region code<input id="region"></label>
-<label>GitHub repository (username/jordys-birbs)<input id="repo"></label>
-<label>GitHub token, for Publish<input id="ghToken" type="password" autocomplete="off"></label>
+<label>GitHub repository (username/jordys-birbs)<input id="repo" autocomplete="off" spellcheck="false"></label>
+<label>GitHub token, for Publish<input id="ghToken" type="text" class="secret" autocomplete="off" spellcheck="false"></label>
 <p><small>Keys stay in this browser. Only enter them on your own device.</small></p>
 <p class="row"><button class="main" id="saveSet">Save settings</button><button data-close>Cancel</button></p>
 </dialog>
