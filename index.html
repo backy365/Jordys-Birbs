@@ -143,7 +143,7 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 .fall{position:fixed;top:-20px;width:30px;height:9px;border-radius:100% 0;background:#e8c36a;pointer-events:none;z-index:20;animation:fall 2.4s ease-in forwards}
 @keyframes fall{to{translate:60px 105vh;rotate:540deg}}
 @media(prefers-reduced-motion:reduce){.flyer,.fall{display:none}}
-.visitor #add,.visitor .minor,.visitor [data-edit],.visitor [data-cover],.visitor [data-del]{display:none!important}
+.visitor #add,.visitor .minor,.visitor [data-edit],.visitor [data-cover],.visitor [data-del],.visitor [data-more]{display:none!important}
 </style>
 </head>
 <body>
@@ -159,7 +159,7 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 <div class="bar2"><select id="sort" aria-label="Sort"><option value="az">A to Z</option><option value="za">Z to A</option><option value="new">Newest first</option><option value="old">Oldest first</option></select></div>
 <main class="thirds">
 <aside><div class="top" id="life-list"><h2>My birds</h2><small id="total"></small></div><ul id="index"></ul>
-<p class="row minor"><button id="imp">Import Journal (.json)</button><button id="set">Settings</button><button id="ghBtn">Download for GitHub</button></p>
+<p class="row minor"><button id="imp">Import Journal (.json)</button><button id="set">Settings</button><button id="pubBtn">Publish</button><button id="ghBtn">Download for GitHub</button></p>
 <input type="file" id="impFile" accept=".json" hidden>
 
 </aside>
@@ -203,10 +203,16 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 <h2>Settings</h2>
 <label>eBird API 2.0 key (optional)<input id="ebird" type="password"></label>
 <label>eBird region code<input id="region"></label>
-<p><small>The eBird key stays in this browser.</small></p>
+<label>GitHub repository (username/jordys-birbs)<input id="repo"></label>
+<label>GitHub token, for Publish<input id="ghToken" type="password" autocomplete="off"></label>
+<p><small>Keys stay in this browser. Only enter them on your own device.</small></p>
 <p class="row"><button class="main" id="saveSet">Save settings</button><button data-close>Cancel</button></p>
 </dialog>
 
+<dialog id="mdlg"><form id="moreForm"><h2>Add photos: <span id="moreName"></span></h2>
+<label>Photos<input type="file" id="moreFiles" accept="image/jpeg,image/png,image/webp" multiple required></label>
+<label>Location for these photos<input id="moreLoc" list="locList"></label><datalist id="locList"></datalist>
+<p id="moreStatus" role="status"></p><p class="row"><button id="moreSave">Save photos</button><button type="button" data-close>Cancel</button></p></form></dialog>
 <dialog id="cdlg"><h2>Choose the cover crop</h2><p>Drag the photo to move it.</p>
 <div id="cropBox" class="pic"><img id="cropImg" alt="Cover preview" draggable="false"></div>
 <label>Zoom<input type="range" id="cz" min="1" max="4" step="0.05"></label>
@@ -289,7 +295,7 @@ function render(){
  const d=$('detail'),list=every[open];
  d.hidden=!list;$('book').classList.toggle('open',!!list);
  const meta=s=>`<div class="meta"><div>${esc(when(s.date))}</div><div>${esc(s.location||'Location not recorded')}</div><div class="kit">${esc(s.camera||'Camera unknown')}</div><div>${esc([s.focal&&s.focal+'mm',s.shutter,s.aperture,s.iso&&'ISO '+s.iso].filter(Boolean).join(' • '))}</div>${s.notes?`<p>${esc(s.notes)}</p>`:''}</div>`;
- d.innerHTML=list?`<div class="top"><span class="row"><button data-step="-1">Previous</button><button data-step="1">Next</button></span><button data-shut>Close</button></div><h2>${esc(list[0].species)}</h2><small>${list.length} photo${list.length>1?'s':''}, newest first</small>${list.map(s=>`<figure><img loading="lazy" src="${esc(s.img)}" alt="${esc(s.species)}"><figcaption>${meta(s)}<span class="row"><button data-edit="${esc(s.id)}">Edit</button><button data-cover="${esc(s.id)}">${s.cover?'Adjust cover':'Set as cover'}</button><button data-del="${esc(s.id)}">${armed===s.id?'Click again to delete':'Delete photo'}</button></span></figcaption></figure>`).join('')}`:'';
+ d.innerHTML=list?`<div class="top"><span class="row"><button data-step="-1">Previous</button><button data-step="1">Next</button></span><button data-shut>Close</button></div><h2>${esc(list[0].species)}</h2><p><button data-more>+ Add photos</button></p><small>${list.length} photo${list.length>1?'s':''}, newest first</small>${list.map(s=>`<figure><img loading="lazy" src="${esc(s.img)}" alt="${esc(s.species)}"><figcaption>${meta(s)}<span class="row"><button data-edit="${esc(s.id)}">Edit</button><button data-cover="${esc(s.id)}">${s.cover?'Adjust cover':'Set as cover'}</button><button data-del="${esc(s.id)}">${armed===s.id?'Click again to delete':'Delete photo'}</button></span></figcaption></figure>`).join('')}`:'';
  if(open!==shown){d.classList.remove('turn');void d.offsetWidth;d.classList.add('turn');d.scrollTop=0;shown=open}
 }
 $('book').onclick=async e=>{
@@ -462,9 +468,9 @@ async function loadEbird(){
   toast(`Loaded ${ebird.length} species for ${cfg.region}.`);
  }catch{toast('Could not load the eBird list. Check the key and region. The built-in list still works.')}
 }
-$('set').onclick=()=>{['ebird','region'].forEach(i=>$(i).value=cfg[i]||'');$('sdlg').showModal()};
+$('set').onclick=()=>{['ebird','region','repo','ghToken'].forEach(i=>$(i).value=cfg[i]||'');$('sdlg').showModal()};
 $('saveSet').onclick=()=>{
- ['ebird','region'].forEach(i=>cfg[i]=$(i).value.trim());
+ ['ebird','region','repo','ghToken'].forEach(i=>cfg[i]=$(i).value.trim());
  try{localStorage.setItem('fp_cfg',JSON.stringify(cfg))}catch{toast('Settings could not be stored.')}
  ebird=[];try{localStorage.removeItem('fp_ebird')}catch{}
  $('sdlg').close();loadEbird();
@@ -557,6 +563,69 @@ $('ghBtn').onclick=async()=>{
 };
 // Crop the main photo from inside the add/edit form
 $('formCrop').onclick=()=>photo?openCrop({img:photo,cover:formCover,fromForm:true}):toast('Add a photo first.');
+// ===== Add several photos to one bird =====
+let moreFor='';
+$('detail').addEventListener('click',e=>{
+ if(!e.target.closest('[data-more]'))return;
+ const g=data.filter(s=>key(s)===open).sort((a,b)=>b.date.localeCompare(a.date));
+ moreFor=g[0].species;$('moreForm').reset();$('moreName').textContent=moreFor;$('moreStatus').textContent='';
+ $('moreLoc').value=g[0].location||'';
+ $('locList').innerHTML=uniq(data.map(s=>s.location)).map(l=>`<option value="${esc(l)}">`).join('');
+ $('mdlg').showModal();
+});
+const localTime=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+async function readPhoto(file){
+ let m={};try{m=await exifr.parse(file,{tiff:true,exif:true})||{}}catch{}
+ const make=(m.Make||'').trim(),model=(m.Model||'').trim(),t=m.ExposureTime,d=m.DateTimeOriginal;
+ return{img:await compress(file),camera:model.toLowerCase().startsWith(make.split(' ')[0].toLowerCase())?model:`${make} ${model}`.trim(),
+  focal:m.FocalLength?String(Math.round(m.FocalLength)):'',shutter:t?(t<1?`1/${Math.round(1/t)}s`:`${t}s`):'',aperture:m.FNumber?'f/'+ +m.FNumber.toFixed(1):'',iso:String(m.ISO||''),
+  date:localTime(d instanceof Date&&!isNaN(d)?d:new Date(file.lastModified))};
+}
+$('moreForm').onsubmit=async e=>{
+ e.preventDefault();
+ const files=[...$('moreFiles').files],out=$('moreStatus'),btn=$('moreSave');btn.disabled=true;
+ const added=[];let skipped=0;
+ for(const[i,f]of files.entries()){
+  out.textContent=`Reading photo ${i+1} of ${files.length}…`;
+  try{added.push({...await readPhoto(f),id:Date.now().toString(36)+i,species:moreFor,location:place($('moreLoc').value.trim(),true),notes:'',nsw:'',cover:''})}catch{skipped++}
+ }
+ if(added.length&&await save([...data,...added])){$('mdlg').close();feathers();render();toast(`Added ${added.length} photo(s).${skipped?` ${skipped} could not be read.`:''}`)}
+ else out.textContent='Nothing was added.';
+ btn.disabled=false;
+};
+// ===== One-click publishing to GitHub =====
+const siteData=()=>data.map(({img,blob,asset,...s})=>({s:blob?{...s,file:`photos/${s.id}-${blob.size}.jpg`}:s,blob}));
+const b64=blob=>new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.readAsDataURL(blob)});
+const repoName=()=>cfg.repo||(gh?`${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}`:'');
+let sure='';
+async function publish(){
+ if(!cfg.ghToken||!repoName()){toast('Add your GitHub token in Settings first.');return $('set').click()}
+ const api=async(path,body,method)=>{
+  const r=await fetch(`https://api.github.com/repos/${repoName()}/${path}`,{method:method||(body?'POST':'GET'),cache:'no-store',headers:{Authorization:'Bearer '+cfg.ghToken,Accept:'application/vnd.github+json'},body:body&&JSON.stringify(body)});
+  if(!r.ok)throw Error(r.status===401?'the token is wrong or expired':r.status===403||r.status===404?'check the repository name and token permissions':'GitHub error '+r.status);
+  return r.json();
+ };
+ toast('Publishing…');
+ const head=(await api('git/ref/heads/main')).object.sha,base=(await api('git/commits/'+head)).tree.sha;
+ const have=new Map((await api(`git/trees/${base}?recursive=1`)).tree.map(f=>[f.path,f.sha]));
+ const items=siteData(),files=new Set(items.map(x=>x.s.file));
+ const gone=[...have.keys()].filter(p=>p.startsWith('photos/')&&!files.has(p));
+ // Ask twice before taking photos off the website
+ if(gone.length&&sure!==gone.join()){sure=gone.join();return toast(`This removes ${gone.length} photo(s) from your website. Click Publish again to confirm.`)}
+ const tree=gone.map(path=>({path,mode:'100644',type:'blob',sha:null}));
+ let n=0;
+ for(const{s,blob}of items)if(blob&&!have.has(s.file)){
+  toast(`Uploading photo ${++n}…`);
+  tree.push({path:s.file,mode:'100644',type:'blob',sha:(await api('git/blobs',{content:await b64(blob),encoding:'base64'})).sha});
+ }
+ tree.push({path:'birds.json',mode:'100644',type:'blob',content:JSON.stringify({sightings:items.map(x=>x.s)})});
+ const t=await api('git/trees',{base_tree:base,tree});
+ const c=await api('git/commits',{message:'Update birds',tree:t.sha,parents:[head]});
+ await api('git/refs/heads/main',{sha:c.sha},'PATCH');
+ sure='';toast(`Published ${n} new photo(s). Your site updates in a few minutes.`);
+}
+if(hosted)$('pubBtn').hidden=true;
+$('pubBtn').onclick=async()=>{const b=$('pubBtn');b.disabled=true;try{await publish()}catch(e){toast('Could not publish: '+e.message)}b.disabled=false};
 hosted?bootCloud():boot();
 </script>
 </body>
