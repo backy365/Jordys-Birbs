@@ -211,7 +211,6 @@ body{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/
 <label>eBird region code<input id="region"></label>
 <label>GitHub repository (username/jordys-birbs)<input id="repo" autocomplete="off" spellcheck="false"></label>
 <label>GitHub token, for Publish<input id="ghToken" type="text" class="secret" autocomplete="off" spellcheck="false"></label>
-<label>xeno-canto API key, for bird calls<input id="xcKey" type="text" class="secret" autocomplete="off" spellcheck="false"></label>
 <p><small>Keys stay in this browser. Only enter them on your own device.</small></p>
 <p class="row"><button class="main" id="saveSet">Save settings</button><button data-close>Cancel</button></p>
 </dialog>
@@ -479,9 +478,9 @@ async function loadEbird(){
   toast(`Loaded ${ebird.length} species for ${cfg.region}.`);
  }catch{toast('Could not load the eBird list. Check the key and region. The built-in list still works.')}
 }
-$('set').onclick=()=>{['ebird','region','repo','ghToken','xcKey'].forEach(i=>$(i).value=cfg[i]||'');$('sdlg').showModal()};
+$('set').onclick=()=>{['ebird','region','repo','ghToken'].forEach(i=>$(i).value=cfg[i]||'');$('sdlg').showModal()};
 $('saveSet').onclick=()=>{
- ['ebird','region','repo','ghToken','xcKey'].forEach(i=>cfg[i]=$(i).value.trim());
+ ['ebird','region','repo','ghToken'].forEach(i=>cfg[i]=$(i).value.trim());
  try{localStorage.setItem('fp_cfg',JSON.stringify(cfg))}catch{toast('Settings could not be stored.')}
  ebird=[];try{localStorage.removeItem('fp_ebird')}catch{}
  $('sdlg').close();loadEbird();
@@ -629,7 +628,7 @@ async function publish(){
   toast(`Uploading photo ${++n}…`);
   tree.push({path:s.file,mode:'100644',type:'blob',sha:(await api('git/blobs',{content:await b64(blob),encoding:'base64'})).sha});
  }
- tree.push({path:'birds.json',mode:'100644',type:'blob',content:JSON.stringify({sightings:items.map(x=>x.s),calls:await window.collectCalls()})});
+ tree.push({path:'birds.json',mode:'100644',type:'blob',content:JSON.stringify({sightings:items.map(x=>x.s)})});
  const t=await api('git/trees',{base_tree:base,tree});
  const c=await api('git/commits',{message:'Update birds',tree:t.sha,parents:[head]});
  await api('git/refs/heads/main',{sha:c.sha},'PATCH');
@@ -721,34 +720,9 @@ async function loadCalls(){
  }
  return[...one.values()];
 }
-// Best source: xeno-canto's top-graded recordings, labelled song or call
-let siteCalls={};
-if(location.hostname.endsWith('github.io'))fetch('birds.json',{cache:'no-store'}).then(r=>r.json()).then(j=>siteCalls=j.calls||{}).catch(()=>{});
-async function xenoCanto(name){
- const q=encodeURIComponent(`en:"=${name}" q:A len:4-60`);
- const r=await fetch(`https://xeno-canto.org/api/3/recordings?query=${q}&key=${encodeURIComponent(cfg.xcKey)}`);
- if(!r.ok)throw Error(r.status);
- const good=(await r.json()).recordings.filter(x=>/song|call/i.test(x.type)&&x.file);
- // Recordings with no other species in the background come first
- const alone=x=>!(x.also||[]).filter(Boolean).length;
- return good.sort((a,b)=>alone(b)-alone(a)).slice(0,4).map(x=>({name,url:x.file.replace(/^\/\//,'https://'),by:`${x.rec}, XC${x.id}, ${x.lic}`,good:true}));
-}
-// Used by Publish, so visitors hear the same clips without needing a key
-window.collectCalls=async()=>{
- const out={};let failed=0;
- for(const name of new Set(data.map(s=>s.species))){
-  let list=siteCalls[name]||[];
-  if(!list.length&&cfg.xcKey)list=await xenoCanto(name).catch(()=>{failed++;return[]});
-  if(list.length)out[name]=list;
- }
- if(failed)toast('xeno-canto could not be reached. Check the key in Settings.');
- return siteCalls=out;
-};
-// With a bird's page open, mimic that species
+// With a bird's page open, mimic that species (local recordings first)
 const bySpecies={};
 async function speciesCalls(name){
- if(siteCalls[name]?.length)return siteCalls[name];
- if(cfg.xcKey){const list=await xenoCanto(name).catch(()=>[]);if(list.length)return list}
  const taxa=await api('taxa/autocomplete?q='+encodeURIComponent(name));
  const t=taxa.find(x=>x.iconic_taxon_name==='Aves'&&x.preferred_common_name?.toLowerCase()===name.toLowerCase())||taxa.find(x=>x.iconic_taxon_name==='Aves');
  if(!t)return[];
@@ -757,25 +731,23 @@ async function speciesCalls(name){
 }
 // Find the 5 seconds where something calls out above the background.
 // Steady hiss, wind and silence are skipped. Returns null if a recording has no clear sound.
-async function callStart(url,trusted){
+async function callStart(url){
  let buf;
  try{const r=await fetch(url);if(!r.ok)return null;buf=await new OfflineAudioContext(1,1,22050).decodeAudioData(await r.arrayBuffer())}
- catch{return trusted?0:null} // unchecked audio only plays if it is a graded recording
+ catch{return 0} // cannot be checked in this browser, so play from the start
  const ctx=new OfflineAudioContext(1,buf.length,buf.sampleRate),src=ctx.createBufferSource(),hi=ctx.createBiquadFilter(),lo=ctx.createBiquadFilter();
  src.buffer=buf;hi.type='highpass';hi.frequency.value=200;lo.type='lowpass';lo.frequency.value=9000;
  src.connect(hi).connect(lo).connect(ctx.destination);src.start();
  const d=(await ctx.startRendering()).getChannelData(0),step=Math.floor(buf.sampleRate/10),level=[];
  for(let i=0;i+step<=d.length;i+=step){let sum=0;for(let j=i;j<i+step;j++)sum+=d[j]*d[j];level.push(Math.sqrt(sum/step))}
  const sorted=[...level].sort((a,b)=>a-b),floor=sorted[sorted.length*.2|0]||0,peak=sorted[sorted.length*.95|0]||0;
- if(peak<.005||peak<floor*(trusted?1.2:4))return trusted?0:null;
+ if(peak<.005||peak<floor*3)return null;
  let best=0,most=-1;
  for(let i=0;i<Math.max(1,level.length-49);i++){const n=level.slice(i,i+50).reduce((t,v)=>t+Math.max(0,v-floor*2),0);if(n>most){most=n;best=i}}
  return best/10;
 }
 bird.onclick=async()=>{
- // With no page open, pick one of your own birds that has graded recordings
- const mine=Object.keys(siteCalls).length?Object.keys(siteCalls):cfg.xcKey?[...new Set(data.map(s=>s.species))]:[];
- const viewing=data.find(s=>key(s)===open)?.species||mine[Math.random()*mine.length|0];
+ const viewing=data.find(s=>key(s)===open)?.species;
  player?.pause();
  // Create the player during the click, so the browser lets it play
  const audio=player=new Audio();audio.play().catch(()=>{});
@@ -791,7 +763,7 @@ bird.onclick=async()=>{
    pool=queue;
   }
   let c,start=null,tries=0;
-  while(start===null&&pool.length&&tries++<5){c=pool.pop();start=await callStart(c.url,c.good);if(audio!==player)return}
+  while(start===null&&pool.length&&tries++<5){c=pool.pop();start=await callStart(c.url);if(audio!==player)return}
   if(start===null)return toast('No clear call found this time. Click the lyrebird to try another.');
   audio.src=`${c.url}#t=${start}`;await audio.play();
   // Display: tail fanned overhead, shimmering, while notes drift up
